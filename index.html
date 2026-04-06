@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#f5a623">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="PKs Scanner">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Pocket Scanner AI – by PKs</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=DM+Sans:wght@400;500;600;700&display=swap');
+
+:root {
+  --bg:#080808; --surface:#101010; --card:#181818;
+  --border:#252525; --accent:#f5a623; --accent2:#ff6b35;
+  --blue:#29b6f6; --green:#00e676; --red:#ef5350;
+  --text:#f2f2f2; --muted:#555; --r:13px;
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden}
+body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);
+  max-width:430px;margin:0 auto;display:flex;flex-direction:column;height:100dvh}
+
+/* ── TOPBAR ── */
+.topbar{
+  background:#0a0a0a;border-bottom:1px solid var(--border);
+  padding:11px 14px 9px;display:flex;align-items:center;
+  justify-content:space-between;flex-shrink:0;position:relative;z-index:100;
+}
+.brand-name{
+  font-family:'Orbitron',monospace;font-size:14px;font-weight:900;
+  letter-spacing:1px;
+  background:linear-gradient(90deg,var(--accent),var(--accent2));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+}
+.brand-sub{font-size:8px;color:var(--muted);letter-spacing:2.5px;text-transform:uppercase;margin-top:1px}
+.top-right{display:flex;align-items:center;gap:8px}
+.page-badge{
+  background:rgba(245,166,35,0.15);border:1px solid var(--accent);
+  border-radius:20px;padding:4px 11px;
+  font-size:12px;font-weight:700;color:var(--accent);
+  display:flex;align-items:center;gap:5px;
+}
+.cam-flip-btn{
+  width:34px;height:34px;border-radius:50%;
+  background:var(--card);border:1px solid var(--border);
+  display:flex;align-items:center;justify-content:center;
+  font-size:16px;cursor:pointer;
+}
+.cam-flip-btn:active{background:var(--border)}
+
+/* ── VIEWFINDER ── */
+.viewfinder{
+  flex:1;position:relative;background:#000;overflow:hidden;
+  min-height:0;
+}
+#cam-video{width:100%;height:100%;object-fit:cover;display:block}
+#snap-canvas{display:none}
+
+/* Scanner frame */
+.vf-overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.scan-frame{position:relative;width:84%;height:86%}
+.sf-c{position:absolute;width:26px;height:26px;border-color:var(--accent);border-style:solid}
+.sf-c.tl{top:0;left:0;border-width:3px 0 0 3px;border-radius:4px 0 0 0}
+.sf-c.tr{top:0;right:0;border-width:3px 3px 0 0;border-radius:0 4px 0 0}
+.sf-c.bl{bottom:0;left:0;border-width:0 0 3px 3px;border-radius:0 0 0 4px}
+.sf-c.br{bottom:0;right:0;border-width:0 3px 3px 0;border-radius:0 0 4px 0}
+.scan-line{
+  position:absolute;left:0;right:0;height:2px;top:0;
+  background:linear-gradient(90deg,transparent,var(--accent),transparent);
+  box-shadow:0 0 10px var(--accent);
+  animation:scanMove 2.2s ease-in-out infinite;
+}
+@keyframes scanMove{0%,100%{top:2%}50%{top:96%}}
+
+.vf-badge-mode{
+  position:absolute;top:10px;left:10px;
+  background:rgba(0,0,0,0.65);border:1px solid var(--blue);
+  border-radius:6px;padding:4px 10px;
+  font-size:10px;font-weight:700;color:var(--blue);letter-spacing:1px;
+}
+.vf-badge-page{
+  position:absolute;top:10px;right:10px;
+  background:rgba(0,0,0,0.65);border:1px solid var(--accent);
+  border-radius:6px;padding:4px 10px;
+  font-size:10px;font-weight:700;color:var(--accent);
+}
+
+/* No cam */
+.no-cam{
+  position:absolute;inset:0;display:flex;
+  flex-direction:column;align-items:center;justify-content:center;
+  gap:10px;background:#000;
+}
+.no-cam .ni{font-size:50px}
+.no-cam p{font-size:12px;color:var(--muted);text-align:center;padding:0 28px}
+.no-cam button{
+  background:var(--accent);color:#000;border:none;
+  border-radius:10px;padding:10px 24px;
+  font-family:'DM Sans',sans-serif;font-size:13px;font-weight:700;cursor:pointer;
+}
+
+/* Flash */
+.flash-vfx{
+  position:absolute;inset:0;background:#fff;
+  opacity:0;pointer-events:none;transition:opacity 0.04s;
+}
+.flash-vfx.on{opacity:0.9}
+
+/* ── CONTROLS ── */
+.controls{
+  background:#0a0a0a;border-top:1px solid var(--border);
+  padding:12px 14px 14px;flex-shrink:0;
+}
+
+/* Mode tabs */
+.mode-tabs{display:flex;gap:6px;margin-bottom:11px}
+.mtab{
+  flex:1;padding:8px 4px;border:1px solid var(--border);
+  border-radius:10px;background:var(--card);
+  color:var(--muted);font-size:10px;font-weight:700;
+  cursor:pointer;text-align:center;transition:all 0.15s;
+  display:flex;flex-direction:column;align-items:center;gap:3px;
+}
+.mtab .mi{font-size:17px}
+.mtab.act{border-color:var(--accent);color:var(--accent);background:rgba(245,166,35,0.1)}
+
+/* Shutter row */
+.shutter-row{
+  display:flex;align-items:center;justify-content:space-between;
+  margin-bottom:11px;
+}
+.shutter-side{width:52px;display:flex;justify-content:center}
+.shutter{
+  width:70px;height:70px;border-radius:50%;
+  border:3px solid var(--accent);background:transparent;
+  display:flex;align-items:center;justify-content:center;
+  cursor:pointer;position:relative;flex-shrink:0;
+}
+.shutter-inner{
+  width:56px;height:56px;border-radius:50%;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  display:flex;align-items:center;justify-content:center;
+  font-size:22px;transition:transform 0.1s;
+}
+.shutter:active .shutter-inner{transform:scale(0.86)}
+
+.icon-btn{
+  width:46px;height:46px;border-radius:50%;
+  background:var(--card);border:1px solid var(--border);
+  display:flex;align-items:center;justify-content:center;
+  font-size:20px;cursor:pointer;transition:all 0.15s;
+}
+.icon-btn:active{background:var(--border);transform:scale(0.93)}
+.icon-btn.danger{border-color:rgba(239,83,80,0.5)}
+.icon-btn.danger:active{background:rgba(239,83,80,0.15)}
+
+/* Save buttons */
+.save-row{display:flex;gap:7px}
+.save-btn{
+  flex:1;padding:11px 6px;border:none;border-radius:var(--r);
+  font-family:'DM Sans',sans-serif;font-size:12px;font-weight:700;
+  cursor:pointer;display:flex;align-items:center;justify-content:center;
+  gap:6px;transition:all 0.15s;
+}
+.save-btn:active{transform:scale(0.96);opacity:0.9}
+.save-img{background:linear-gradient(135deg,#0d47a1,var(--blue));color:#fff}
+.save-pdf{background:linear-gradient(135deg,#b71c1c,#ff5252);color:#fff}
+.save-btn:disabled{opacity:0.35;cursor:not-allowed;transform:none}
+
+/* ── PAGES STRIP ── */
+.pages-section{
+  background:var(--surface);border-top:1px solid var(--border);
+  padding:10px 12px 12px;flex-shrink:0;
+}
+.strip-header{
+  display:flex;align-items:center;justify-content:space-between;
+  margin-bottom:8px;
+}
+.strip-title{font-size:10px;font-weight:700;color:var(--muted);letter-spacing:1px;text-transform:uppercase}
+.strip-btns{display:flex;gap:6px}
+.tbtn{
+  font-size:10px;font-weight:600;background:var(--card);
+  border:1px solid var(--border);border-radius:7px;
+  padding:3px 9px;cursor:pointer;color:var(--text);
+}
+.tbtn:active{opacity:0.7}
+.tbtn.red{border-color:rgba(239,83,80,0.5);color:var(--red)}
+
+.strip{
+  display:flex;gap:7px;overflow-x:auto;
+  padding-bottom:4px;scroll-snap-type:x mandatory;
+  min-height:82px;
+}
+.strip::-webkit-scrollbar{height:2px}
+.strip::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+.thumb-wrap{
+  flex:0 0 60px;scroll-snap-align:start;
+  position:relative;cursor:pointer;
+}
+.thumb-wrap img{
+  width:60px;height:78px;object-fit:cover;
+  border-radius:6px;border:2px solid transparent;
+  display:block;transition:border-color 0.15s;
+}
+.thumb-wrap.sel img{border-color:var(--accent)}
+.thumb-num{
+  position:absolute;bottom:3px;left:0;right:0;
+  text-align:center;font-size:9px;font-weight:700;
+  color:#fff;text-shadow:0 1px 3px #000;
+}
+.thumb-del{
+  position:absolute;top:-5px;right:-5px;
+  width:18px;height:18px;border-radius:50%;
+  background:var(--red);color:#fff;
+  font-size:10px;display:flex;align-items:center;justify-content:center;
+  cursor:pointer;border:none;line-height:1;font-weight:700;
+}
+.strip-empty{
+  width:100%;text-align:center;
+  font-size:11px;color:var(--muted);
+  padding:20px 0;align-self:center;
+}
+
+/* ── SAVE NAME DIALOG ── */
+.dialog-overlay{
+  position:fixed;inset:0;background:rgba(0,0,0,0.85);
+  display:flex;align-items:flex-end;justify-content:center;
+  z-index:500;padding:0 0 20px;
+  opacity:0;pointer-events:none;transition:opacity 0.2s;
+}
+.dialog-overlay.show{opacity:1;pointer-events:all}
+.dialog-box{
+  background:var(--card);border:1px solid var(--border);
+  border-radius:18px 18px 14px 14px;
+  padding:20px 18px 18px;width:100%;max-width:430px;
+  transform:translateY(30px);transition:transform 0.25s ease;
+}
+.dialog-overlay.show .dialog-box{transform:translateY(0)}
+.dialog-title{
+  font-family:'Orbitron',monospace;font-size:13px;font-weight:700;
+  color:var(--accent);margin-bottom:4px;letter-spacing:1px;
+}
+.dialog-sub{font-size:11px;color:var(--muted);margin-bottom:14px}
+.dialog-input{
+  width:100%;background:var(--bg);border:1px solid var(--border);
+  border-radius:10px;color:var(--text);font-family:'DM Sans',sans-serif;
+  font-size:14px;padding:11px 13px;margin-bottom:14px;
+  outline:none;
+}
+.dialog-input:focus{border-color:var(--accent)}
+.dialog-type-row{display:flex;gap:8px;margin-bottom:16px}
+.dtype{
+  flex:1;padding:10px 4px;border:1px solid var(--border);
+  border-radius:10px;background:var(--bg);
+  font-size:11px;font-weight:700;color:var(--muted);
+  text-align:center;cursor:pointer;transition:all 0.15s;
+  display:flex;flex-direction:column;align-items:center;gap:4px;
+}
+.dtype .di{font-size:20px}
+.dtype.sel-type{border-color:var(--accent);color:var(--accent);background:rgba(245,166,35,0.1)}
+.dialog-btns{display:flex;gap:8px}
+.dbtn{
+  flex:1;padding:12px;border:none;border-radius:var(--r);
+  font-family:'DM Sans',sans-serif;font-size:13px;font-weight:700;
+  cursor:pointer;transition:all 0.15s;
+}
+.dbtn:active{transform:scale(0.97)}
+.dbtn-cancel{background:var(--surface);border:1px solid var(--border);color:var(--muted)}
+.dbtn-save{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#000}
+
+/* ── INSTALL BANNER ── */
+.install-banner{
+  background:linear-gradient(135deg,rgba(245,166,35,0.15),rgba(255,107,53,0.1));
+  border:1px solid rgba(245,166,35,0.3);
+  border-radius:var(--r);margin:10px 14px 0;
+  padding:10px 12px;display:none;
+  align-items:center;justify-content:space-between;gap:10px;
+}
+.install-banner.show{display:flex}
+.install-text{font-size:11px;color:var(--text)}
+.install-text b{color:var(--accent);display:block;font-size:12px;margin-bottom:2px}
+.install-btn{
+  background:var(--accent);color:#000;border:none;
+  border-radius:8px;padding:7px 14px;
+  font-family:'DM Sans',sans-serif;font-size:12px;font-weight:700;cursor:pointer;
+  white-space:nowrap;flex-shrink:0;
+}
+.close-banner{background:none;border:none;color:var(--muted);font-size:16px;cursor:pointer;flex-shrink:0}
+
+/* ── TOAST ── */
+.toast{
+  position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(60px);
+  background:var(--card);border:1px solid var(--border);
+  border-radius:24px;padding:9px 20px;
+  font-size:12px;font-weight:600;color:var(--text);
+  z-index:600;transition:transform 0.3s ease,opacity 0.3s;
+  opacity:0;white-space:nowrap;box-shadow:0 8px 30px rgba(0,0,0,0.5);
+}
+.toast.show{transform:translateX(-50%) translateY(0);opacity:1}
+.toast.ok{border-color:var(--green);color:var(--green)}
+.toast.err{border-color:var(--red);color:var(--red)}
+</style>
+</head>
+<body>
+
+<!-- INSTALL BANNER -->
+<div class="install-banner" id="install-banner">
+  <div class="install-text">
+    <b>📲 App Install Karein</b>
+    Home screen pe add karein — bilkul native app jaisi!
+  </div>
+  <button class="install-btn" onclick="installApp()">Install</button>
+  <button class="close-banner" onclick="closeBanner()">✕</button>
+</div>
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <div>
+    <div class="brand-name">POCKET SCANNER AI</div>
+    <div class="brand-sub">by PKs</div>
+  </div>
+  <div class="top-right">
+    <div class="page-badge">
+      📄 <span id="badge-count">0</span> Pages
+    </div>
+    <div class="cam-flip-btn" onclick="flipCamera()" title="Camera Palto">🔄</div>
+  </div>
+</div>
+
+<!-- VIEWFINDER -->
+<div class="viewfinder" id="viewfinder">
+  <video id="cam-video" autoplay playsinline muted></video>
+  <canvas id="snap-canvas"></canvas>
+
+  <div class="vf-overlay">
+    <div class="scan-frame">
+      <div class="sf-c tl"></div>
+      <div class="sf-c tr"></div>
+      <div class="sf-c bl"></div>
+      <div class="sf-c br"></div>
+      <div class="scan-line" id="scan-line"></div>
+    </div>
+  </div>
+
+  <div class="vf-badge-mode" id="vf-mode">📄 DOCUMENT</div>
+  <div class="vf-badge-page" id="vf-page">Page: <span id="vf-page-num">0</span></div>
+
+  <div class="no-cam" id="no-cam">
+    <div class="ni">📷</div>
+    <p>Camera permission chahiye<br>Allow karein aur start karein</p>
+    <button onclick="startCamera()">Camera Kholo</button>
+  </div>
+
+  <div class="flash-vfx" id="flash"></div>
+</div>
+
+<!-- CONTROLS -->
+<div class="controls">
+  <!-- Mode tabs -->
+  <div class="mode-tabs">
+    <div class="mtab act" onclick="setMode(this,'DOCUMENT')" data-mode="DOCUMENT">
+      <span class="mi">📄</span>Document
+    </div>
+    <div class="mtab" onclick="setMode(this,'ID CARD')" data-mode="ID CARD">
+      <span class="mi">🪪</span>ID Card
+    </div>
+    <div class="mtab" onclick="setMode(this,'RECEIPT')" data-mode="RECEIPT">
+      <span class="mi">🧾</span>Receipt
+    </div>
+    <div class="mtab" onclick="setMode(this,'PHOTO')" data-mode="PHOTO">
+      <span class="mi">🖼️</span>Photo
+    </div>
+  </div>
+
+  <!-- Shutter -->
+  <div class="shutter-row">
+    <!-- Gallery pick -->
+    <div class="shutter-side">
+      <label class="icon-btn" title="Gallery se add karo">
+        🖼️
+        <input type="file" accept="image/*" multiple style="display:none" onchange="addFromGallery(event)">
+      </label>
+    </div>
+
+    <!-- Shutter -->
+    <div class="shutter" onclick="capture()">
+      <div class="shutter-inner">📸</div>
+    </div>
+
+    <!-- Delete last -->
+    <div class="shutter-side">
+      <div class="icon-btn danger" onclick="deleteLast()" title="Last page hatao">🗑️</div>
+    </div>
+  </div>
+
+  <!-- Save row -->
+  <div class="save-row">
+    <button class="save-btn save-img" id="btn-img" onclick="openSaveDialog('img')" disabled>
+      🖼️ Save as Image
+    </button>
+    <button class="save-btn save-pdf" id="btn-pdf" onclick="openSaveDialog('pdf')" disabled>
+      📋 Save as PDF
+    </button>
+  </div>
+</div>
+
+<!-- PAGES STRIP -->
+<div class="pages-section">
+  <div class="strip-header">
+    <div class="strip-title">📑 Scanned Pages</div>
+    <div class="strip-btns">
+      <div class="tbtn" onclick="selectAllPages()">All</div>
+      <div class="tbtn red" onclick="clearAll()">Clear All</div>
+    </div>
+  </div>
+  <div class="strip" id="pages-strip">
+    <div class="strip-empty" id="strip-empty">Scan karo — pages yahan aayenge</div>
+  </div>
+</div>
+
+<!-- SAVE NAME DIALOG -->
+<div class="dialog-overlay" id="save-dialog">
+  <div class="dialog-box">
+    <div class="dialog-title">💾 FILE SAVE KAREIN</div>
+    <div class="dialog-sub">File ka naam aur format choose karein</div>
+
+    <input type="text" class="dialog-input" id="file-name-input"
+      placeholder="e.g. Aadhar_Card, Bill_Oct_2025…">
+
+    <div class="dialog-type-row">
+      <div class="dtype sel-type" id="dtype-img" onclick="selectDType('img')">
+        <span class="di">🖼️</span>
+        Image (JPG)
+        <small style="font-size:9px;color:var(--muted)">Per page</small>
+      </div>
+      <div class="dtype" id="dtype-pdf" onclick="selectDType('pdf')">
+        <span class="di">📋</span>
+        PDF File
+        <small style="font-size:9px;color:var(--muted)">All pages</small>
+      </div>
+    </div>
+
+    <div class="dialog-btns">
+      <button class="dbtn dbtn-cancel" onclick="closeSaveDialog()">Ruk Jao</button>
+      <button class="dbtn dbtn-save" onclick="confirmSave()">✅ Save Karo</button>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ── STATE
+let pages = [];          // [{dataUrl, selected}]
+let stream = null;
+let facingMode = 'environment';
+let currentMode = 'DOCUMENT';
+let saveType = 'img';
+let deferredPrompt = null;
+
+// ── PWA INSTALL
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredPrompt = e;
+  document.getElementById('install-banner').classList.add('show');
+});
+window.addEventListener('appinstalled', () => {
+  document.getElementById('install-banner').classList.remove('show');
+  toast('✅ App install ho gaya!', 'ok');
+});
+function installApp() {
+  if (deferredPrompt) {
+    deferredPrompt.prompt();
+    deferredPrompt.userChoice.then(r => {
+      if (r.outcome === 'accepted') toast('🎉 App install ho raha hai…', 'ok');
+      deferredPrompt = null;
+    });
+  }
+}
+function closeBanner() {
+  document.getElementById('install-banner').classList.remove('show');
+}
+
+// ── SERVICE WORKER
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js')
+    .then(() => console.log('SW registered'))
+    .catch(e => console.log('SW error:', e));
+}
+
+// ── CAMERA
+async function startCamera() {
+  try {
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode, width:{ideal:1920}, height:{ideal:1440} },
+      audio: false
+    });
+    document.getElementById('cam-video').srcObject = stream;
+    document.getElementById('no-cam').style.display = 'none';
+    toast('📷 Camera ready!', 'ok');
+  } catch(e) {
+    toast('❌ Camera error: ' + e.message, 'err');
+  }
+}
+
+function flipCamera() {
+  facingMode = facingMode === 'environment' ? 'user' : 'environment';
+  if (stream) startCamera();
+}
+
+// Auto start
+startCamera();
+
+// ── MODE
+function setMode(el, mode) {
+  document.querySelectorAll('.mtab').forEach(t => t.classList.remove('act'));
+  el.classList.add('act');
+  currentMode = mode;
+  document.getElementById('vf-mode').textContent = '📄 ' + mode;
+}
+
+// ── CAPTURE
+function capture() {
+  const video = document.getElementById('cam-video');
+  if (!stream || !video.videoWidth) { toast('❌ Camera kholo pehle!', 'err'); return; }
+
+  // Flash
+  const fl = document.getElementById('flash');
+  fl.classList.add('on');
+  setTimeout(() => fl.classList.remove('on'), 150);
+
+  const canvas = document.getElementById('snap-canvas');
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  canvas.getContext('2d').drawImage(video, 0, 0);
+  const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+
+  pages.push({ dataUrl, selected: true });
+  renderStrip();
+  updateButtons();
+  toast(`✅ Page ${pages.length} scan hua!`, 'ok');
+}
+
+function addFromGallery(e) {
+  Array.from(e.target.files).forEach(file => {
+    const reader = new FileReader();
+    reader.onload = ev => {
+      pages.push({ dataUrl: ev.target.result, selected: true });
+      renderStrip();
+      updateButtons();
+      toast(`✅ Gallery se add hua (Page ${pages.length})`, 'ok');
+    };
+    reader.readAsDataURL(file);
+  });
+  e.target.value = '';
+}
+
+function deleteLast() {
+  if (!pages.length) { toast('Koi page nahi!', 'err'); return; }
+  pages.pop();
+  renderStrip();
+  updateButtons();
+  toast('🗑️ Last page hata diya', '');
+}
+
+function clearAll() {
+  if (!pages.length) return;
+  if (!confirm(`Sab ${pages.length} pages delete karein?`)) return;
+  pages = [];
+  renderStrip();
+  updateButtons();
+  toast('🗑️ Sab clear!', '');
+}
+
+function selectAllPages() {
+  pages.forEach(p => p.selected = true);
+  renderStrip();
+}
+
+// ── RENDER STRIP
+function renderStrip() {
+  const strip = document.getElementById('pages-strip');
+  const empty = document.getElementById('strip-empty');
+  const badge = document.getElementById('badge-count');
+  const vfNum = document.getElementById('vf-page-num');
+
+  badge.textContent = pages.length;
+  vfNum.textContent = pages.length;
+
+  if (!pages.length) {
+    strip.innerHTML = '';
+    strip.appendChild(empty);
+    empty.style.display = 'block';
+    return;
+  }
+  empty.style.display = 'none';
+  strip.innerHTML = pages.map((p, i) => `
+    <div class="thumb-wrap ${p.selected?'sel':''}" onclick="togglePage(${i})">
+      <img src="${p.dataUrl}" alt="Page ${i+1}">
+      <div class="thumb-num">P${i+1}</div>
+      <button class="thumb-del" onclick="event.stopPropagation();deletePage(${i})">✕</button>
+    </div>
+  `).join('');
+  // Scroll to end
+  setTimeout(() => { strip.scrollLeft = strip.scrollWidth; }, 50);
+}
+
+function togglePage(i) {
+  pages[i].selected = !pages[i].selected;
+  renderStrip();
+}
+
+function deletePage(i) {
+  pages.splice(i, 1);
+  renderStrip();
+  updateButtons();
+  toast('🗑️ Page delete ho gaya', '');
+}
+
+function updateButtons() {
+  const has = pages.length > 0;
+  document.getElementById('btn-img').disabled = !has;
+  document.getElementById('btn-pdf').disabled = !has;
+}
+
+// ── SAVE DIALOG
+let pendingSaveType = 'img';
+
+function openSaveDialog(type) {
+  pendingSaveType = type;
+  selectDType(type);
+  // Default filename
+  const d = new Date();
+  const stamp = `${d.getDate()}${String(d.getMonth()+1).padStart(2,'0')}${d.getFullYear()}_${String(d.getHours()).padStart(2,'0')}${String(d.getMinutes()).padStart(2,'0')}`;
+  document.getElementById('file-name-input').value = `PKsScan_${stamp}`;
+  document.getElementById('save-dialog').classList.add('show');
+  setTimeout(() => document.getElementById('file-name-input').focus(), 300);
+}
+
+function closeSaveDialog() {
+  document.getElementById('save-dialog').classList.remove('show');
+}
+
+function selectDType(type) {
+  saveType = type;
+  document.getElementById('dtype-img').classList.toggle('sel-type', type==='img');
+  document.getElementById('dtype-pdf').classList.toggle('sel-type', type==='pdf');
+}
+
+async function confirmSave() {
+  let name = document.getElementById('file-name-input').value.trim();
+  if (!name) { toast('❌ File ka naam daalo!', 'err'); return; }
+  // Sanitize
+  name = name.replace(/[\/\\:*?"<>|]/g, '_');
+  closeSaveDialog();
+
+  if (saveType === 'img') {
+    await saveAsImages(name);
+  } else {
+    await saveAsPDF(name);
+  }
+}
+
+// ── SAVE AS IMAGES
+async function saveAsImages(baseName) {
+  const selected = pages.filter(p => p.selected);
+  if (!selected.length) { toast('❌ Koi page select nahi!', 'err'); return; }
+
+  selected.forEach((p, i) => {
+    const a = document.createElement('a');
+    const suffix = selected.length > 1 ? `_${i+1}` : '';
+    a.href = p.dataUrl;
+    a.download = `${baseName}${suffix}.jpg`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  });
+  toast(`✅ ${selected.length} image(s) save ho gaya: ${baseName}`, 'ok');
+}
+
+// ── SAVE AS PDF
+async function saveAsPDF(fileName) {
+  const selected = pages.filter(p => p.selected);
+  if (!selected.length) { toast('❌ Koi page select nahi!', 'err'); return; }
+
+  try {
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ orientation:'portrait', unit:'mm', format:'a4' });
+    const pw = doc.internal.pageSize.getWidth();
+    const ph = doc.internal.pageSize.getHeight();
+
+    selected.forEach((p, i) => {
+      if (i > 0) doc.addPage();
+      doc.addImage(p.dataUrl, 'JPEG', 0, 0, pw, ph, undefined, 'FAST');
+    });
+
+    doc.save(`${fileName}.pdf`);
+    toast(`✅ PDF save: ${fileName}.pdf (${selected.length} pages)`, 'ok');
+  } catch(e) {
+    toast('❌ PDF error: ' + e.message, 'err');
+  }
+}
+
+// ── TOAST
+function toast(msg, type='') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'toast show' + (type ? ' '+type : '');
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove('show'), 2800);
+}
+
+// ── KEYBOARD
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space' && !['INPUT','TEXTAREA'].includes(e.target.tagName)) {
+    e.preventDefault(); capture();
+  }
+  if (e.key === 'Escape') closeSaveDialog();
+});
+
+// Close dialog on overlay click
+document.getElementById('save-dialog').addEventListener('click', function(e) {
+  if (e.target === this) closeSaveDialog();
+});
+</script>
+</body>
+</html>
